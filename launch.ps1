@@ -75,7 +75,7 @@ public static IntPtr GetWallpaperWorkerW() {
     return workerw;
 }
 
-public static IntPtr FindSidebarWindow() {
+public static IntPtr FindDeskBuddyWindow() {
     // 1. Search top-level windows
     IntPtr hwnd = IntPtr.Zero;
     while (true) {
@@ -87,7 +87,7 @@ public static IntPtr FindSidebarWindow() {
         int len = GetWindowText(hwnd, sb, sb.Capacity);
         if (len > 0) {
             string title = sb.ToString();
-            if (title.Contains("Custom Desktop Sidebar")) {
+            if (title.Contains("DeskBuddy")) {
                 return hwnd;
             }
         }
@@ -106,7 +106,7 @@ public static IntPtr FindSidebarWindow() {
             int len = GetWindowText(hwnd, sb, sb.Capacity);
             if (len > 0) {
                 string title = sb.ToString();
-                if (title.Contains("Custom Desktop Sidebar")) {
+                if (title.Contains("DeskBuddy")) {
                     return hwnd;
                 }
             }
@@ -145,8 +145,8 @@ if (-not ([System.Management.Automation.PSTypeName]"Win32.Win32UtilV4").Type) {
 }
 
 # 2. Window Control & Startup Helper Functions
-$sidebarWidth = 420
-$global:sidebarMode = "wallpaper" # Default to wallpaper mode on startup
+$deskbuddyWidth = 420
+$global:deskbuddyMode = "wallpaper" # Default to wallpaper mode on startup
 
 function Log-Debug ($msg) {
     $logPath = Join-Path $PSScriptRoot "agent_debug.log"
@@ -154,10 +154,10 @@ function Log-Debug ($msg) {
     "[$time] $msg" | Out-File -FilePath $logPath -Append -Encoding utf8
 }
 
-function Get-SidebarWindowHandle {
-    Log-Debug "Searching for sidebar window via C# helper..."
-    $hwnd = [Win32.Win32UtilV4]::FindSidebarWindow()
-    Log-Debug "FindSidebarWindow returned: $hwnd"
+function Get-DeskBuddyWindowHandle {
+    Log-Debug "Searching for DeskBuddy window via C# helper..."
+    $hwnd = [Win32.Win32UtilV4]::FindDeskBuddyWindow()
+    Log-Debug "FindDeskBuddyWindow returned: $hwnd"
     return $hwnd
 }
 
@@ -179,8 +179,8 @@ function Remove-WindowBorders ($hwnd) {
     [Win32.Win32UtilV4]::SetWindowPos($hwnd, [IntPtr]::Zero, 0, 0, 0, 0, $SWP_NOMOVE -bor $SWP_NOSIZE -bor $SWP_NOZORDER -bor $SWP_FRAMECHANGED) | Out-Null
 }
 
-function Start-SidebarProcess {
-    Log-Debug "Starting sidebar process..."
+function Start-DeskBuddyProcess {
+    Log-Debug "Starting DeskBuddy process..."
     
     # Calculate bounds for fullscreen
     $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -203,7 +203,7 @@ function Start-SidebarProcess {
         }
     }
 
-    $htmlPath = Join-Path $PSScriptRoot "sidebar.html"
+    $htmlPath = Join-Path $PSScriptRoot "deskbuddy.html"
     $fileUrl = "file:///" + $htmlPath.Replace("\", "/")
     $profileDir = Join-Path $PSScriptRoot "EdgeProfile"
 
@@ -214,7 +214,7 @@ function Start-SidebarProcess {
     # Wait for window to load
     $hwnd = [IntPtr]::Zero
     for ($i = 0; $i -lt 50; $i++) {
-        $hwnd = Get-SidebarWindowHandle
+        $hwnd = Get-DeskBuddyWindowHandle
         if ($hwnd -ne [IntPtr]::Zero) {
             break
         }
@@ -238,12 +238,12 @@ function Start-SidebarProcess {
 }
 
 function Switch-Mode ($targetMode) {
-    $hwnd = Get-SidebarWindowHandle
+    $hwnd = Get-DeskBuddyWindowHandle
     if ($hwnd -eq [IntPtr]::Zero) {
-        Start-SidebarProcess
+        Start-DeskBuddyProcess
         # Wait a bit for window to fully load and register
         Start-Sleep -Milliseconds 500
-        $hwnd = Get-SidebarWindowHandle
+        $hwnd = Get-DeskBuddyWindowHandle
         if ($hwnd -eq [IntPtr]::Zero) { return }
     }
 
@@ -267,7 +267,7 @@ function Switch-Mode ($targetMode) {
         $SWP_NOZORDER = 0x0004
         [Win32.Win32UtilV4]::SetWindowPos($hwnd, [IntPtr]::Zero, 0, 0, $w, $h, $SWP_SHOWWINDOW -bor $SWP_NOZORDER) | Out-Null
         
-        $global:sidebarMode = "wallpaper"
+        $global:deskbuddyMode = "wallpaper"
         Log-Debug "Mode switched to wallpaper."
     } else {
         # 1. Restore parent and style flags
@@ -283,15 +283,15 @@ function Switch-Mode ($targetMode) {
         $SWP_SHOWWINDOW = 0x0040
         [Win32.Win32UtilV4]::SetWindowPos($hwnd, $HWND_TOPMOST, 0, 0, $w, $h, $SWP_SHOWWINDOW) | Out-Null
         
-        $global:sidebarMode = "interactive"
+        $global:deskbuddyMode = "interactive"
         Log-Debug "Mode switched to interactive."
     }
     
     Update-ContextMenuCheckmarks
 }
 
-function Toggle-SidebarWindow {
-    if ($global:sidebarMode -eq "interactive") {
+function Toggle-DeskBuddyWindow {
+    if ($global:deskbuddyMode -eq "interactive") {
         Switch-Mode "wallpaper"
     } else {
         Switch-Mode "interactive"
@@ -300,10 +300,10 @@ function Toggle-SidebarWindow {
 
 # 3. Check Mutex to prevent multiple Tray Agents
 $createdNew = $false
-$mutex = New-Object System.Threading.Mutex($true, "Local\CustomSidebarTrayAgent", [ref]$createdNew)
+$mutex = New-Object System.Threading.Mutex($true, "Local\DeskBuddyTrayAgent", [ref]$createdNew)
 if (-not $createdNew) {
     Log-Debug "Toggling from secondary instance launch..."
-    Toggle-SidebarWindow
+    Toggle-DeskBuddyWindow
     exit
 }
 
@@ -405,7 +405,7 @@ function Update-WeatherIcon {
     $global:currentHIcon = $newHIcon
 
     $global:notifyIcon.Icon = $icon
-    $global:notifyIcon.Text = "${city}: ${temp}°C, ${desc}`nClick to toggle sidebar"
+    $global:notifyIcon.Text = "${city}: ${temp}°C, ${desc}`nClick to toggle DeskBuddy"
     
     if ($oldHIcon -ne [IntPtr]::Zero) {
         [Win32.Win32UtilV4]::DestroyIcon($oldHIcon) | Out-Null
@@ -414,21 +414,21 @@ function Update-WeatherIcon {
 
 # 5. Initialize NotifyIcon & Context Menu
 $global:notifyIcon = New-Object System.Windows.Forms.NotifyIcon
-$global:notifyIcon.Text = "Custom Desktop Sidebar"
+$global:notifyIcon.Text = "DeskBuddy"
 $global:notifyIcon.Visible = $true
 
 $global:notifyIcon.add_Click({
     param($sender, $e)
     if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
         Log-Debug "Tray icon Left-Clicked."
-        Toggle-SidebarWindow
+        Toggle-DeskBuddyWindow
     }
 })
 
 $contextMenu = New-Object System.Windows.Forms.ContextMenuStrip
 
-$global:menuItemSidebar = $contextMenu.Items.Add("Interactive Sidebar Mode")
-$global:menuItemSidebar.add_Click({
+$global:menuItemDeskBuddy = $contextMenu.Items.Add("Interactive DeskBuddy Mode")
+$global:menuItemDeskBuddy.add_Click({
     Switch-Mode "interactive"
 })
 
@@ -438,9 +438,9 @@ $global:menuItemWallpaper.add_Click({
 })
 
 function Update-ContextMenuCheckmarks {
-    if ($global:menuItemSidebar -and $global:menuItemWallpaper) {
-        $global:menuItemSidebar.Checked = ($global:sidebarMode -eq "interactive")
-        $global:menuItemWallpaper.Checked = ($global:sidebarMode -eq "wallpaper")
+    if ($global:menuItemDeskBuddy -and $global:menuItemWallpaper) {
+        $global:menuItemDeskBuddy.Checked = ($global:deskbuddyMode -eq "interactive")
+        $global:menuItemWallpaper.Checked = ($global:deskbuddyMode -eq "wallpaper")
     }
 }
 
@@ -457,7 +457,7 @@ $contextMenu.Items.Add("-") | Out-Null
 $exitItem = $contextMenu.Items.Add("Exit")
 $exitItem.add_Click({
     Log-Debug "Context Menu: Exit clicked. Exiting..."
-    $hwnd = Get-SidebarWindowHandle
+    $hwnd = Get-DeskBuddyWindowHandle
     if ($hwnd -ne [IntPtr]::Zero) {
         [Win32.Win32UtilV4]::PostMessage($hwnd, 0x0010, 0, 0) | Out-Null
     }

@@ -263,14 +263,14 @@ function initNotes() {
     const notesStatus = document.getElementById('notes-status');
     
     // Load note
-    notesArea.value = localStorage.getItem('sidebar_notes') || '';
+    notesArea.value = localStorage.getItem('deskbuddy_notes') || '';
 
     let saveTimeout;
     notesArea.addEventListener('input', () => {
         notesStatus.textContent = 'Saving...';
         clearTimeout(saveTimeout);
         saveTimeout = setTimeout(() => {
-            localStorage.setItem('sidebar_notes', notesArea.value);
+            localStorage.setItem('deskbuddy_notes', notesArea.value);
             notesStatus.textContent = 'Saved automatically';
         }, 8000); // Autosave after typing stops for 800ms
     });
@@ -552,7 +552,7 @@ function applyTheme(themeName) {
 
 // --- Helper Functions ---
 function loadSettings() {
-    const saved = localStorage.getItem('sidebar_settings');
+    const saved = localStorage.getItem('deskbuddy_settings');
     if (saved) {
         try {
             const parsed = JSON.parse(saved);
@@ -570,7 +570,7 @@ function saveSettingsToStorage() {
         feeds: state.feeds,
         links: state.links
     };
-    localStorage.setItem('sidebar_settings', JSON.stringify(toSave));
+    localStorage.setItem('deskbuddy_settings', JSON.stringify(toSave));
 }
 
 function stripHtml(html) {

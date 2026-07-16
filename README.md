@@ -1,12 +1,12 @@
-# Custom Desktop Sidebar
+# DeskBuddy
 
-An elegant, glassmorphic desktop widget sidebar for Windows. It runs inside a borderless Microsoft Edge App window and is orchestrated by a PowerShell background controller that utilizes Win32 APIs to attach it directly to the Windows Desktop Wallpaper (WorkerW layer) or display it as a topmost interactive overlay.
+An elegant, glassmorphic desktop widget board for Windows. It runs inside a borderless Microsoft Edge App window and is orchestrated by a PowerShell background controller that utilizes Win32 APIs to attach it directly to the Windows Desktop Wallpaper (WorkerW layer) or display it as a topmost interactive overlay.
 
 ## Features
 
 - 🖥️ **Dual Modes (via System Tray)**:
-  - **Wallpaper Mode**: Attaches the sidebar behind your desktop icons directly on the wallpaper layer (`WorkerW`).
-  - **Interactive Mode**: Puts the sidebar as a topmost window that is fully clickable and interactive.
+  - **Wallpaper Mode**: Attaches DeskBuddy behind your desktop icons directly on the wallpaper layer (`WorkerW`).
+  - **Interactive Mode**: Puts DeskBuddy as a topmost window that is fully clickable and interactive.
 - 📰 **RSS News Feed**:
   - Dynamically fetches, caches, and aggregates news articles from customizable feeds.
   - Filter news articles by source.
@@ -28,11 +28,11 @@ An elegant, glassmorphic desktop widget sidebar for Windows. It runs inside a bo
 
 ## File Structure
 
-- [`sidebar.html`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/sidebar.html) - Main layout structure for the sidebar app.
-- [`sidebar.css`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/sidebar.css) - Advanced CSS styling implementing custom themes, layouts, animations, and glassmorphism.
-- [`sidebar.js`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/sidebar.js) - App logic handling RSS feed aggregation, local storage settings, weather API integrations, notes saving, and UI state.
-- [`launch.ps1`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/launch.ps1) - The main PowerShell controller script. Pinpoints the sidebar window, strips window borders, manages Win32 parent relationships, and hosts the System Tray notification icon.
-- [`create_shortcut.ps1`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/create_shortcut.ps1) - Helper script to quickly generate a desktop shortcut to launch the sidebar invisibly in the background.
+- [`deskbuddy.html`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/deskbuddy.html) - Main layout structure for the DeskBuddy app.
+- [`deskbuddy.css`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/deskbuddy.css) - Advanced CSS styling implementing custom themes, layouts, animations, and glassmorphism.
+- [`deskbuddy.js`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/deskbuddy.js) - App logic handling RSS feed aggregation, local storage settings, weather API integrations, notes saving, and UI state.
+- [`launch.ps1`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/launch.ps1) - The main PowerShell controller script. Pinpoints the DeskBuddy window, strips window borders, manages Win32 parent relationships, and hosts the System Tray notification icon.
+- [`create_shortcut.ps1`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/create_shortcut.ps1) - Helper script to quickly generate a desktop shortcut to launch DeskBuddy invisibly in the background.
 
 ---
 
@@ -46,18 +46,18 @@ cd CustomSidebar
 ```
 
 ### 2. Create the Desktop Launcher
-To start the sidebar easily, right-click [`create_shortcut.ps1`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/create_shortcut.ps1) and select **Run with PowerShell**, or execute:
+To start DeskBuddy easily, right-click [`create_shortcut.ps1`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/create_shortcut.ps1) and select **Run with PowerShell**, or execute:
 ```powershell
 .\create_shortcut.ps1
 ```
-This creates a **Custom Sidebar** shortcut on your Windows Desktop.
+This creates a **DeskBuddy** shortcut on your Windows Desktop.
 
 ### 3. Launching
-- Double-click the **Custom Sidebar** icon on your Desktop.
-- The sidebar will load in the background. An icon will appear in your system tray (notification area).
+- Double-click the **DeskBuddy** icon on your Desktop.
+- DeskBuddy will load in the background. An icon will appear in your system tray (notification area).
 
 ### 4. Switch Display Modes
-- Locate the sidebar icon in the **System Tray**.
+- Locate the DeskBuddy icon in the **System Tray**.
 - Right-click the icon to:
   - Toggle between **Wallpaper Mode** and **Interactive Mode**.
-  - Access settings or **Exit** the sidebar completely.
+  - Access settings or **Exit** DeskBuddy completely.

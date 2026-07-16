@@ -71,7 +71,7 @@ html, body {
     color: var(--text-primary);
 }
 
-.sidebar-container {
+.deskbuddy-container {
     display: flex;
     height: 100vh;
     width: 100vw;
