@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Custom Desktop Sidebar</title>
+    <link rel="stylesheet" href="sidebar.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="sidebar-container">
+        <!-- Navigation Menu -->
+        <nav class="nav-bar">
+            <div class="nav-brand">
+                <svg class="brand-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="9" y1="3" x2="9" y2="21"></line>
+                </svg>
+            </div>
+            
+            <div class="nav-links">
+                <button class="nav-btn active" data-target="feed-tab" title="News Feed">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M4 11a9 9 0 0 1 9 9"></path>
+                        <path d="M4 4a16 16 0 0 1 16 16"></path>
+                        <circle cx="5" cy="19" r="1"></circle>
+                    </svg>
+                    <span>Feed</span>
+                </button>
+                <button class="nav-btn" data-target="links-tab" title="Quick Links">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                        <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+                    </svg>
+                    <span>Links</span>
+                </button>
+                <button class="nav-btn" data-target="widgets-tab" title="Widgets & Tools">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="3" y="3" width="7" height="9"></rect>
+                        <rect x="14" y="3" width="7" height="5"></rect>
+                        <rect x="14" y="12" width="7" height="9"></rect>
+                        <rect x="3" y="16" width="7" height="5"></rect>
+                    </svg>
+                    <span>Widgets</span>
+                </button>
+                <button class="nav-btn" data-target="settings-tab" title="Settings">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                    </svg>
+                    <span>Settings</span>
+                </button>
+            </div>
+
+            <div class="nav-footer">
+                <!-- Minimize/Exit Button for Edge App -->
+                <button class="control-btn" id="close-btn" title="Close Sidebar">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="18" y1="6" x2="6" y2="18"></line>
+                        <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                </button>
+            </div>
+        </nav>
+
+        <!-- Wallpaper Carousel (Only visible in wallpaper mode) -->
+        <div id="wallpaper-carousel">
+            <div class="carousel-screen-progress">
+                <div class="carousel-screen-progress-fill" id="carousel-global-progress"></div>
+            </div>
+            <div id="carousel-slides-container"></div>
+        </div>
+
+        <!-- Main Content Area -->
+        <main class="content-area">
+            <!-- Header with Weather/Clock Quick Info -->
+            <header class="header">
+                <div class="time-widget">
+                    <div id="clock">12:00 PM</div>
+                    <div id="date">Wednesday, July 15</div>
+                </div>
+                <div class="weather-widget-mini" id="mini-weather">
+                    <span class="temp">--°C</span>
+                    <span class="desc">Loading...</span>
+                </div>
+            </header>
+
+            <!-- TAB 1: News Feed -->
+            <section id="feed-tab" class="tab-content active">
+                <div class="section-header">
+                    <h2>Latest Feed</h2>
+                    <button class="icon-btn" id="refresh-feed-btn" title="Refresh Feed">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="refresh-icon">
+                            <polyline points="23 4 23 10 17 10"></polyline>
+                            <polyline points="1 20 1 14 7 14"></polyline>
+                            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                        </svg>
+                    </button>
+                </div>
+                
+                <!-- Category Filters -->
+                <div class="feed-filters" id="feed-source-filters">
+                    <button class="filter-chip active" data-feed="all">All Sources</button>
+                    <!-- Custom Feed Chips will be populated here -->
+                </div>
+
+                <div class="cards-container" id="news-feed-container">
+                    <!-- News cards injected here -->
+                    <div class="loading-state">
+                        <div class="spinner"></div>
+                        <p>Loading your feed...</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: Quick Links -->
+            <section id="links-tab" class="tab-content">
+                <div class="section-header">
+                    <h2>Quick Links</h2>
+                    <button class="icon-btn" id="add-link-btn" title="Add Link">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="12" y1="5" x2="12" y2="19"></line>
+                            <line x1="5" y1="12" x2="19" y2="12"></line>
+                        </svg>
+                    </button>
+                </div>
+                <div class="links-grid" id="quick-links-container">
+                    <!-- Custom Link cards injected here -->
+                </div>
+            </section>
+
+            <!-- TAB 3: Widgets -->
+            <section id="widgets-tab" class="tab-content">
+                <h2>Dashboard Widgets</h2>
+                <div class="widgets-container">
+                    <!-- Weather Widget Card -->
+                    <div class="widget-card weather-detailed">
+                        <h3>Weather forecast</h3>
+                        <div class="weather-main">
+                            <div class="weather-temp-large" id="detailed-temp">--°C</div>
+                            <div class="weather-info">
+                                <div class="weather-city" id="detailed-city">Detecting...</div>
+                                <div class="weather-desc" id="detailed-desc">--</div>
+                            </div>
+                        </div>
+                        <div class="weather-details">
+                            <div class="detail-item">
+                                <span class="label">Humidity</span>
+                                <span class="value" id="weather-humidity">--%</span>
+                            </div>
+                            <div class="detail-item">
+                                <span class="label">Wind</span>
+                                <span class="value" id="weather-wind">-- km/h</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Scratchpad/Notes Widget -->
+                    <div class="widget-card scratchpad">
+                        <h3>Quick Notes</h3>
+                        <textarea id="notes-area" placeholder="Jot down notes, to-dos, or links..."></textarea>
+                        <div class="notes-footer">
+                            <span class="status-msg" id="notes-status">Saved automatically</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 4: Settings -->
+            <section id="settings-tab" class="tab-content">
+                <div class="settings-tab-header">
+                    <h2>Settings</h2>
+                    <button class="icon-btn" id="close-settings-btn" title="Close Settings">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <line x1="18" y1="6" x2="6" y2="18"></line>
+                            <line x1="6" y1="6" x2="18" y2="18"></line>
+                        </svg>
+                    </button>
+                </div>
+                
+                <!-- RSS Feed Sources Settings -->
+                <div class="settings-group">
+                    <h3>Manage RSS News Feeds</h3>
+                    <div class="settings-input-row">
+                        <input type="text" id="feed-name-input" placeholder="Source Name (e.g. BBC News)">
+                        <input type="url" id="feed-url-input" placeholder="RSS Feed URL">
+                        <button class="primary-btn" id="save-feed-btn">Add Feed</button>
+                    </div>
+                    <ul class="settings-list" id="feeds-settings-list">
+                        <!-- Feed list injected here -->
+                    </ul>
+                </div>
+
+                <!-- Custom Link Addition in Settings -->
+                <div class="settings-group">
+                    <h3>Manage Web Shortcuts</h3>
+                    <div class="settings-input-row">
+                        <input type="text" id="link-name-input" placeholder="Website Name (e.g. YouTube)">
+                        <input type="url" id="link-url-input" placeholder="URL (https://...)">
+                        <button class="primary-btn" id="save-link-btn">Add Shortcut</button>
+                    </div>
+                    <ul class="settings-list" id="links-settings-list">
+                        <!-- Shortcuts list injected here -->
+                    </ul>
+                </div>
+
+                <!-- Interface Customization -->
+                <div class="settings-group">
+                    <h3>Display Customizations</h3>
+                    <div class="settings-row">
+                        <label for="theme-select">Color Theme</label>
+                        <select id="theme-select" class="form-select">
+                            <option value="glass-dark">Glassmorphic Dark</option>
+                            <option value="glass-light">Glassmorphic Light</option>
+                            <option value="win10-dark">Solid Windows Dark</option>
+                            <option value="neon-cyber">Cyberpunk Neon</option>
+                        </select>
+                    </div>
+                    <div class="settings-row">
+                        <label for="refresh-rate-select">Auto-Refresh News</label>
+                        <select id="refresh-rate-select" class="form-select">
+                            <option value="15">Every 15 Minutes</option>
+                            <option value="30" selected>Every 30 Minutes</option>
+                            <option value="60">Every 1 Hour</option>
+                            <option value="0">Manual Only</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="settings-footer">
+                    <button class="danger-btn" id="reset-settings-btn">Reset to Defaults</button>
+                    <span class="version-label">Custom Sidebar v1.0</span>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Modal for Adding Quick Links -->
+    <div class="modal" id="add-link-modal">
+        <div class="modal-content">
+            <h3>Add Quick Shortcut</h3>
+            <div class="form-group">
+                <label for="modal-link-name">Name</label>
+                <input type="text" id="modal-link-name" placeholder="YouTube">
+            </div>
+            <div class="form-group">
+                <label for="modal-link-url">URL</label>
+                <input type="url" id="modal-link-url" placeholder="https://youtube.com">
+            </div>
+            <div class="modal-actions">
+                <button class="secondary-btn" id="close-modal-btn">Cancel</button>
+                <button class="primary-btn" id="modal-save-link-btn">Add</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="sidebar.js"></script>
+</body>
+</html>
