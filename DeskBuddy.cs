@@ -18,11 +18,34 @@ using System.Collections.Generic;
 namespace DeskBuddyHost {
     public class DeskBuddyForm : Form {
         public WebView2 webView;
-        public DeskBuddyForm() {
+        private bool isWallpaper;
+        
+        public enum DWMWINDOWATTRIBUTE { DWMWA_WINDOW_CORNER_PREFERENCE = 33 }
+        public enum DWM_WINDOW_CORNER_PREFERENCE { DWMWCP_DEFAULT = 0, DWMWCP_DONOTROUND = 1, DWMWCP_ROUND = 2, DWMWCP_ROUNDSMALL = 3 }
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmSetWindowAttribute(IntPtr hwnd, DWMWINDOWATTRIBUTE attr, ref int attrValue, int attrSize);
+
+        private void SetupCustomIcon() {
+            try {
+                this.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            } catch (Exception) {}
+        }
+
+        public DeskBuddyForm(bool isWallpaper = false) {
+            this.isWallpaper = isWallpaper;
+            
+            if (isWallpaper) {
+                this.BackColor = Color.Magenta;
+                this.TransparencyKey = Color.Magenta;
+            } else {
+                this.BackColor = Color.FromArgb(15, 15, 20);
+            }
+            
             this.FormBorderStyle = FormBorderStyle.None;
-            this.ShowInTaskbar = false;
+            this.ShowInTaskbar = !isWallpaper;
             this.StartPosition = FormStartPosition.Manual;
-            this.BackColor = Color.Black;
+            this.Text = "DeskBuddy";
+            SetupCustomIcon();
             
             webView = new WebView2();
             webView.Dock = DockStyle.Fill;
@@ -32,9 +55,17 @@ namespace DeskBuddyHost {
             InitWebView();
         }
 
+        protected override void OnHandleCreated(EventArgs e) {
+            base.OnHandleCreated(e);
+            if (!isWallpaper) {
+                int preference = (int)DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_ROUND;
+                DwmSetWindowAttribute(this.Handle, DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+            }
+        }
+
         async void InitWebView() {
             string appDir = AppDomain.CurrentDomain.BaseDirectory;
-            string profileDir = Path.Combine(appDir, "WebView2Profile");
+            string profileDir = Path.Combine(appDir, isWallpaper ? "WebView2Profile_Wallpaper" : "WebView2Profile");
             var env = await CoreWebView2Environment.CreateAsync(null, profileDir, null);
             await webView.EnsureCoreWebView2Async(env);
             
@@ -52,6 +83,17 @@ namespace DeskBuddyHost {
                         }
                     } else if (msg == "EXIT_APP") {
                         Program.ExitApp();
+                    } else if (msg.StartsWith("TOGGLE_WALLPAPER:")) {
+                        bool enable = msg.Substring(17) == "true";
+                        if (enable) Program.EnableWallpaper();
+                        else Program.DisableWallpaper();
+                    } else if (msg == "MINIMIZE_APP") {
+                        this.WindowState = FormWindowState.Minimized;
+                    } else if (msg == "DRAG_WINDOW") {
+                        if (!isWallpaper) {
+                            Program.ReleaseCapture();
+                            Program.SendMessage(this.Handle, Program.WM_NCLBUTTONDOWN, Program.HT_CAPTION, 0);
+                        }
                     } else if (msg == "LOAD_SETTINGS") {
                         Program.LoadSettings();
                     } else if (msg.StartsWith("SAVE_SETTINGS:")) {
@@ -65,13 +107,20 @@ namespace DeskBuddyHost {
             };
             
             webView.CoreWebView2.NavigationCompleted += (s, args) => {
-                webView.CoreWebView2.ExecuteScriptAsync("window.applyMode(\"" + Program.currentMode + "\");");
-                Program.SendStartupStatusToJs();
+                string mode = isWallpaper ? "wallpaper" : "interactive";
+                webView.CoreWebView2.ExecuteScriptAsync("window.applyMode(\"" + mode + "\");");
+                if (!isWallpaper) {
+                    Program.SendStartupStatusToJs();
+                } else {
+                    Program.SetWallpaperMode(this.Handle);
+                    var bounds = Screen.PrimaryScreen.Bounds;
+                    Program.SetWindowPos(this.Handle, IntPtr.Zero, 0, 0, bounds.Width, bounds.Height, 0x0040 | 0x0004);
+                }
             };
 
             webView.CoreWebView2.AddWebResourceRequestedFilter("http://deskbuddy.local/*", CoreWebView2WebResourceContext.All);
             webView.CoreWebView2.WebResourceRequested += (sender, args) => {
-                if (args.Request.Uri == "http://deskbuddy.local/index.html") {
+                if (args.Request.Uri.StartsWith("http://deskbuddy.local/index.html")) {
                     try {
                         System.IO.Stream stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app_bundled.html");
                         if (stream != null) {
@@ -83,7 +132,8 @@ namespace DeskBuddyHost {
                 }
             };
 
-            webView.Source = new Uri("http://deskbuddy.local/index.html");
+            string url = isWallpaper ? "http://deskbuddy.local/index.html?mode=wallpaper" : "http://deskbuddy.local/index.html";
+            webView.Source = new Uri(url);
         }
     }
 
@@ -109,6 +159,15 @@ namespace DeskBuddyHost {
         [DllImport("user32.dll", SetLastError = true)]
         public static extern IntPtr SetParent(IntPtr hWndChild, IntPtr hWndNewParent);
 
+        [DllImport("user32.dll")]
+        public static extern int SendMessage(IntPtr hWnd, int Msg, int wParam, int lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool ReleaseCapture();
+
+        public const int WM_NCLBUTTONDOWN = 0xA1;
+        public const int HT_CAPTION = 0x2;
+
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, IntPtr wParam, IntPtr lParam, uint fuFlags, uint uTimeout, out IntPtr lpdwResult);
 
@@ -124,10 +183,19 @@ namespace DeskBuddyHost {
         [DllImport("user32.dll", SetLastError = true)]
         public static extern bool PostMessage(IntPtr hWnd, uint Msg, int wParam, int lParam);
 
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        public static extern int SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);
+
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        public static extern int SystemParametersInfo(int uAction, int uParam, StringBuilder lpvParam, int fuWinIni);
+
+        public const int SPI_GETDESKWALLPAPER = 0x0073;
+        public const int SPI_SETDESKWALLPAPER = 0x0014;
+        public const int SPIF_UPDATEINIFILE = 0x01;
+        public const int SPIF_SENDWININICHANGE = 0x02;
+
         internal static NotifyIcon notifyIcon;
-        static ToolStripMenuItem menuItemDeskBuddy;
-        static ToolStripMenuItem menuItemWallpaper;
-        internal static string currentMode = "wallpaper";
+        static DeskBuddyForm wallpaperForm;
         static IntPtr currentHIcon = IntPtr.Zero;
         static HttpListener httpListener;
         static Mutex singleInstanceMutex;
@@ -190,7 +258,11 @@ namespace DeskBuddyHost {
             bool createdNew;
             singleInstanceMutex = new Mutex(true, "Local\\DeskBuddyPortableApp2", out createdNew);
             if (!createdNew) {
-                ToggleWindow();
+                if (mainForm != null && !mainForm.IsDisposed) {
+                    mainForm.Show();
+                    mainForm.WindowState = FormWindowState.Normal;
+                    mainForm.BringToFront();
+                }
                 return;
             }
 
@@ -210,12 +282,25 @@ namespace DeskBuddyHost {
 
             mainForm = new DeskBuddyForm();
             mainForm.Load += (s, e) => {
-                Log("DeskBuddyForm loaded. Applying initial wallpaper styling...");
-                SetWallpaperMode(mainForm.Handle);
+                Log("DeskBuddyForm loaded. Setting interactive position.");
                 var bounds = Screen.PrimaryScreen.Bounds;
                 uint SWP_SHOWWINDOW = 0x0040;
-                uint SWP_NOZORDER = 0x0004;
-                SetWindowPos(mainForm.Handle, IntPtr.Zero, 0, 0, bounds.Width, bounds.Height, SWP_SHOWWINDOW | SWP_NOZORDER);
+                int width = 1200;
+                int height = 800;
+                int x = (bounds.Width - width) / 2;
+                int y = (bounds.Height - height) / 2;
+                SetWindowPos(mainForm.Handle, IntPtr.Zero, x, y, width, height, SWP_SHOWWINDOW);
+                mainForm.ShowInTaskbar = true;
+                
+                string file = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "deskbuddy_settings.json");
+                if (File.Exists(file)) {
+                    try {
+                        string json = File.ReadAllText(file);
+                        if (json.Contains("\"wallpaperMode\":true") || json.Contains("\"wallpaperMode\": true")) {
+                            EnableWallpaper();
+                        }
+                    } catch {}
+                }
             };
 
             Application.Run(mainForm);
@@ -264,7 +349,7 @@ namespace DeskBuddyHost {
                                 res.ContentLength64 = buffer.Length;
                                 res.OutputStream.Write(buffer, 0, buffer.Length);
                             } else if (req.HttpMethod == "GET") {
-                                byte[] modeBuffer = Encoding.UTF8.GetBytes(currentMode);
+                                byte[] modeBuffer = Encoding.UTF8.GetBytes("dual");
                                 res.ContentLength64 = modeBuffer.Length;
                                 res.OutputStream.Write(modeBuffer, 0, modeBuffer.Length);
                             }
@@ -309,7 +394,7 @@ namespace DeskBuddyHost {
 
         // FindDeskBuddyWindow and RemoveWindowBorders removed
 
-        static void SetWallpaperMode(IntPtr hwnd) {
+        internal static void SetWallpaperMode(IntPtr hwnd) {
             Log("SetWallpaperMode: Initiating for HWND " + hwnd);
             IntPtr workerw = GetWallpaperWorkerW();
             if (workerw != IntPtr.Zero) {
@@ -329,50 +414,26 @@ namespace DeskBuddyHost {
             Log("SetWallpaperMode: New EXSTYLE applied: " + style.ToString("X8"));
         }
 
-        static void SetInteractiveMode(IntPtr hwnd) {
-            SetParent(hwnd, IntPtr.Zero);
-
-            int style = GetWindowLong(hwnd, -20);
-            style &= ~0x20;
-            style &= ~0x08000000;
-            style |= 0x08;
-            SetWindowLong(hwnd, -20, style);
+        internal static void EnableWallpaper() {
+            if (wallpaperForm != null) return;
+            Log("EnableWallpaper: Spawning wallpaper widget.");
+            wallpaperForm = new DeskBuddyForm(true);
+            wallpaperForm.Show();
         }
 
-        // StartDeskBuddyProcess removed
-
-        static void SwitchMode(string targetMode) {
-            if (mainForm == null || mainForm.IsDisposed) return;
-            IntPtr hwnd = mainForm.Handle;
-
-            Log("Switching mode to: " + targetMode);
-            mainForm.webView.CoreWebView2.ExecuteScriptAsync("window.applyMode(\"" + targetMode + "\");");
-
-            var bounds = Screen.PrimaryScreen.Bounds;
-            if (targetMode == "wallpaper") {
-                SetWallpaperMode(hwnd);
-                uint SWP_SHOWWINDOW = 0x0040;
-                uint SWP_NOZORDER = 0x0004;
-                SetWindowPos(hwnd, IntPtr.Zero, 0, 0, bounds.Width, bounds.Height, SWP_SHOWWINDOW | SWP_NOZORDER);
-                currentMode = "wallpaper";
-            } else {
-                SetInteractiveMode(hwnd);
-                IntPtr HWND_TOPMOST = (IntPtr)(-1);
-                uint SWP_SHOWWINDOW = 0x0040;
-                int sidebarWidth = 600;
-                SetWindowPos(hwnd, HWND_TOPMOST, bounds.Width - sidebarWidth, 0, sidebarWidth, bounds.Height, SWP_SHOWWINDOW);
-                currentMode = "interactive";
+        internal static void DisableWallpaper() {
+            if (wallpaperForm != null) {
+                Log("DisableWallpaper: Detaching and closing wallpaper widget.");
+                SetParent(wallpaperForm.Handle, IntPtr.Zero);
+                wallpaperForm.Close();
+                wallpaperForm.Dispose();
+                wallpaperForm = null;
             }
-
-            if (menuItemDeskBuddy != null && menuItemWallpaper != null) {
-                menuItemDeskBuddy.Checked = (currentMode == "interactive");
-                menuItemWallpaper.Checked = (currentMode == "wallpaper");
-            }
-        }
-
-        static void ToggleWindow() {
-            if (currentMode == "interactive") SwitchMode("wallpaper");
-            else SwitchMode("interactive");
+            
+            Log("DisableWallpaper: Refreshing desktop wallpaper.");
+            StringBuilder currentWallpaper = new StringBuilder(260);
+            SystemParametersInfo(SPI_GETDESKWALLPAPER, currentWallpaper.Capacity, currentWallpaper, 0);
+            SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, currentWallpaper.ToString(), SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE);
         }
 
         static void InitTrayIcon() {
@@ -382,18 +443,23 @@ namespace DeskBuddyHost {
             notifyIcon.Click += (s, e) => {
                 var me = e as MouseEventArgs;
                 if (me != null && me.Button == MouseButtons.Left) {
-                    ToggleWindow();
+                    if (mainForm != null && !mainForm.IsDisposed) {
+                        mainForm.Show();
+                        mainForm.WindowState = FormWindowState.Normal;
+                        mainForm.BringToFront();
+                    }
                 }
             };
 
             var contextMenu = new ContextMenuStrip();
-            menuItemDeskBuddy = new ToolStripMenuItem("Interactive DeskBuddy Mode", null, (s, e) => SwitchMode("interactive"));
-            menuItemWallpaper = new ToolStripMenuItem("Desktop Wallpaper Mode", null, (s, e) => SwitchMode("wallpaper"));
-
-            menuItemWallpaper.Checked = true;
-
-            contextMenu.Items.Add(menuItemDeskBuddy);
-            contextMenu.Items.Add(menuItemWallpaper);
+            var openItem = new ToolStripMenuItem("Open DeskBuddy", null, (s, e) => {
+                if (mainForm != null && !mainForm.IsDisposed) {
+                    mainForm.Show();
+                    mainForm.WindowState = FormWindowState.Normal;
+                    mainForm.BringToFront();
+                }
+            });
+            contextMenu.Items.Add(openItem);
             contextMenu.Items.Add("-");
 
             var refreshItem = new ToolStripMenuItem("Refresh Weather", null, (s, e) => UpdateWeatherIcon());

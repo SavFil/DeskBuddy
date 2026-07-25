@@ -99,6 +99,17 @@ const DEFAULT_LINKS = [
     { name: 'Wikipedia', url: 'https://wikipedia.org' }
 ];
 
+const FALLBACK_ARTICLES = [
+    {
+        title: 'Welcome to DeskBuddy',
+        desc: 'Checking for news... Please wait or add valid RSS feeds in settings.',
+        link: '#',
+        pubDate: new Date(),
+        sourceName: 'System',
+        image: 'https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=1200&q=80'
+    }
+];
+
 // App State
 let state = {
     theme: 'glass-dark',
@@ -107,8 +118,21 @@ let state = {
     links: [...DEFAULT_LINKS],
     activeFeedFilter: 'all',
     newsCache: [],
-    weatherCoords: { lat: 37.9838, lon: 23.7275, city: 'Athens' } // Default Athens
+    weatherCoords: { lat: 37.9838, lon: 23.7275, city: 'Athens' }, // Default Athens
+    wallpaperMode: false
 };
+
+window.appReadyState = { weather: false, news: false };
+function checkAppReady(system) {
+    if (system) window.appReadyState[system] = true;
+    if (window.appReadyState.weather && window.appReadyState.news) {
+        const loader = document.getElementById('loading-overlay');
+        if (loader) {
+            loader.style.opacity = '0';
+            setTimeout(() => loader.style.display = 'none', 500);
+        }
+    }
+}
 
 // Initialize Application
 document.addEventListener('DOMContentLoaded', () => {
@@ -117,18 +141,60 @@ document.addEventListener('DOMContentLoaded', () => {
     initTabs();
     initWeather();
     initLinks();
-    initNotes();
     loadSettings();
 
-    // Close button event for Edge App Mode: switch back to desktop wallpaper mode
-    document.getElementById('close-btn').addEventListener('click', () => {
-        DeskLogger.info('Close button clicked. Exiting app.');
-        try {
-            if (window.chrome && window.chrome.webview) {
-                window.chrome.webview.postMessage('EXIT_APP');
+    // Window Controls
+    const backgroundBtn = document.getElementById('background-btn');
+    if (backgroundBtn) {
+        if (state.wallpaperMode) backgroundBtn.classList.add('active');
+        backgroundBtn.addEventListener('click', () => {
+            state.wallpaperMode = !state.wallpaperMode;
+            if (state.wallpaperMode) backgroundBtn.classList.add('active');
+            else backgroundBtn.classList.remove('active');
+            saveSettingsToStorage();
+            try {
+                if (window.chrome && window.chrome.webview) {
+                    window.chrome.webview.postMessage('TOGGLE_WALLPAPER:' + state.wallpaperMode);
+                }
+            } catch (e) {}
+        });
+    }
+
+    const closeBtn = document.getElementById('close-btn');
+    if (closeBtn) {
+        closeBtn.addEventListener('click', () => {
+            DeskLogger.info('Close button clicked. Exiting app completely.');
+            try {
+                if (window.chrome && window.chrome.webview) {
+                    window.chrome.webview.postMessage('EXIT_APP');
+                }
+            } catch (e) {}
+        });
+    }
+
+    const minimizeBtn = document.getElementById('minimize-btn');
+    if (minimizeBtn) {
+        minimizeBtn.addEventListener('click', () => {
+            try {
+                if (window.chrome && window.chrome.webview) {
+                    window.chrome.webview.postMessage('MINIMIZE_APP');
+                }
+            } catch (e) {}
+        });
+    }
+
+    const titleBar = document.getElementById('title-bar');
+    if (titleBar) {
+        titleBar.addEventListener('mousedown', (e) => {
+            if (e.target.tagName !== 'BUTTON' && !e.target.closest('button')) {
+                try {
+                    if (window.chrome && window.chrome.webview) {
+                        window.chrome.webview.postMessage('DRAG_WINDOW');
+                    }
+                } catch (e) {}
             }
-        } catch (e) {}
-    });
+        });
+    }
 
     // Refresh feed button
     document.getElementById('refresh-feed-btn').addEventListener('click', () => {
@@ -202,23 +268,12 @@ function initTabs() {
         btn.addEventListener('click', () => {
             const target = btn.getAttribute('data-target');
 
-            if (target === 'settings-tab') {
-                const settingsTab = document.getElementById('settings-tab');
-                if (settingsTab) settingsTab.classList.add('active');
-                return;
-            }
-
-            const settingsTab = document.getElementById('settings-tab');
-            if (settingsTab) settingsTab.classList.remove('active');
-
             navButtons.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
 
             tabs.forEach(t => {
-                if (t.id !== 'settings-tab') {
-                    if (t.id === target) t.classList.add('active');
-                    else t.classList.remove('active');
-                }
+                if (t.id === target) t.classList.add('active');
+                else t.classList.remove('active');
             });
         });
     });
@@ -291,11 +346,11 @@ async function getWeatherData() {
             const desc = getWeatherDescription(code);
 
             // Update Mini UI
-            document.getElementById('mini-weather').querySelector('.temp').textContent = `${temp}°C`;
+            document.getElementById('mini-weather').querySelector('.temp').textContent = `${temp}\u00B0C`;
             document.getElementById('mini-weather').querySelector('.desc').textContent = desc;
 
             // Update Detailed UI
-            document.getElementById('detailed-temp').textContent = `${temp}°C`;
+            document.getElementById('detailed-temp').textContent = `${temp}\u00B0C`;
             document.getElementById('detailed-city').textContent = city;
             document.getElementById('detailed-desc').textContent = desc;
             document.getElementById('weather-wind').textContent = `${wind} km/h`;
@@ -306,18 +361,20 @@ async function getWeatherData() {
                 document.getElementById('weather-humidity').textContent = `${humidity}%`;
             }
             // Update DeskLogger
-            DeskLogger.info(`Weather updated: ${temp}°C, ${desc}`);
+            DeskLogger.info(`Weather updated: ${temp}\u00B0C, ${desc}`);
             try {
                 if (window.chrome && window.chrome.webview) {
-                    window.chrome.webview.postMessage(`WEATHER_UPDATE:${city}: ${temp}°C`);
+                    window.chrome.webview.postMessage(`WEATHER_UPDATE:${city}: ${temp}\u00B0C`);
                 }
             } catch (e) {}
         } else {
             DeskLogger.warn('Weather API returned empty current_weather field.', data);
         }
+        checkAppReady('weather');
     } catch (e) {
         DeskLogger.error('Weather fetch error:', e.message);
         document.getElementById('mini-weather').querySelector('.desc').textContent = 'Offline';
+        checkAppReady('weather');
     }
 }
 
@@ -398,26 +455,6 @@ function initNotes() {
     });
 }
 
-// Default fallback news articles in case RSS APIs fail or hit CORS limits
-const FALLBACK_ARTICLES = [
-    {
-        title: "Welcome to DeskBuddy News Feed",
-        desc: "Your custom sidebar is now running cleanly. Add custom RSS feeds in Settings to personalize your news stream.",
-        link: "https://github.com",
-        pubDate: new Date(),
-        sourceName: "DeskBuddy",
-        image: "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=800&q=80"
-    },
-    {
-        title: "Tech Trends & Daily Focus Tips",
-        desc: "Stay productive throughout the day with DeskBuddy's quick tools, weather updates, and notes scratchpad.",
-        link: "https://news.ycombinator.com",
-        pubDate: new Date(Date.now() - 3600000),
-        sourceName: "Tech News",
-        image: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80"
-    }
-];
-
 // --- RSS Feed Fetching & Parsing ---
 async function fetchNews(forceRefresh = false) {
     const container = document.getElementById('news-feed-container');
@@ -434,6 +471,11 @@ async function fetchNews(forceRefresh = false) {
         renderFeedChips();
         initCarousel();
         if (refreshIcon) refreshIcon.classList.remove('spinning');
+        const loader = document.getElementById('loading-overlay');
+        if (loader) {
+            loader.style.opacity = '0';
+            setTimeout(() => loader.style.display = 'none', 500);
+        }
         return;
     }
 
@@ -512,6 +554,7 @@ async function fetchNews(forceRefresh = false) {
     renderFeedChips();
     initCarousel();
     if (refreshIcon) refreshIcon.classList.remove('spinning');
+    checkAppReady('news');
 }
 
 function renderNews() {
@@ -805,6 +848,14 @@ window.receiveSettings = function(parsed) {
     }
     initTheme();
     initSettingsTab();
+    
+    // Fallback timer to hide loader if APIs hang
+    setTimeout(() => {
+        window.appReadyState.weather = true;
+        window.appReadyState.news = true;
+        checkAppReady();
+    }, 10000);
+    
     fetchNews();
 };
 
@@ -834,7 +885,8 @@ function saveSettingsToStorage() {
         theme: state.theme,
         refreshRate: state.refreshRate,
         feeds: state.feeds,
-        links: state.links
+        links: state.links,
+        wallpaperMode: state.wallpaperMode
     };
     const jsonStr = JSON.stringify(toSave);
     try {

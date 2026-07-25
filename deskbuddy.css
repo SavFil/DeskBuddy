@@ -1,20 +1,20 @@
 /* Core Variables and Themes */
 :root {
-    --bg-primary: rgba(25, 25, 25, 0.75);
-    --bg-secondary: rgba(45, 45, 45, 0.6);
-    --bg-hover: rgba(255, 255, 255, 0.1);
-    --text-primary: #f5f5f7;
-    --text-secondary: #a1a1a6;
-    --accent: #007aff;
-    --accent-hover: #3395ff;
+    --bg-primary: rgba(18, 18, 20, 0.85);
+    --bg-secondary: rgba(30, 30, 34, 0.7);
+    --bg-hover: rgba(255, 255, 255, 0.08);
+    --text-primary: #ffffff;
+    --text-secondary: #9e9ea6;
+    --accent: #8A2BE2; /* Vibrant purple accent */
+    --accent-hover: #9b4dff;
     --border: rgba(255, 255, 255, 0.08);
-    --shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
-    --blur: blur(20px) saturate(180%);
+    --shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.6);
+    --blur: blur(25px) saturate(200%);
     --font: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    --radius-sm: 8px;
-    --radius-md: 12px;
-    --radius-lg: 16px;
-    --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --transition: all 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 /* Theme Override Definitions */
@@ -73,72 +73,62 @@ html, body {
 
 .deskbuddy-container {
     display: flex;
+    flex-direction: column;
     height: 100vh;
     width: 100vw;
-    background: transparent !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    border: none !important;
-    box-shadow: none !important;
+    background: var(--bg-primary);
+    backdrop-filter: var(--blur);
+    -webkit-backdrop-filter: var(--blur);
     overflow: hidden;
 }
 
-/* Navigation Bar */
-.nav-bar {
-    width: 70px;
-    background: var(--bg-secondary);
+/* Title Bar */
+.title-bar {
     display: flex;
-    flex-direction: column;
-    align-items: center;
     justify-content: space-between;
-    padding: 20px 0;
-    border-right: 1px solid var(--border);
+    align-items: center;
+    height: 48px;
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border);
+    -webkit-app-region: drag;
+    padding: 0 10px 0 20px;
     flex-shrink: 0;
+    user-select: none;
 }
 
-.nav-brand {
+.title-brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     color: var(--accent);
-    margin-bottom: 20px;
+    font-weight: 600;
+    font-size: 14px;
 }
 
 .brand-icon {
-    width: 28px;
-    height: 28px;
+    width: 18px;
+    height: 18px;
 }
 
 .nav-links {
     display: flex;
-    flex-direction: column;
-    gap: 15px;
-    width: 100%;
-    align-items: center;
+    gap: 5px;
+    height: 100%;
+    -webkit-app-region: no-drag;
 }
 
 .nav-btn {
     background: transparent;
     border: none;
-    cursor: pointer;
     color: var(--text-secondary);
-    width: 50px;
-    height: 50px;
-    border-radius: var(--radius-md);
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    transition: var(--transition);
-    position: relative;
-}
-
-.nav-btn svg {
-    width: 22px;
-    height: 22px;
-}
-
-.nav-btn span {
-    font-size: 10px;
+    padding: 0 16px;
+    height: 100%;
+    font-family: var(--font);
+    font-size: 13px;
     font-weight: 500;
+    cursor: pointer;
+    transition: var(--transition);
+    border-bottom: 2px solid transparent;
 }
 
 .nav-btn:hover {
@@ -148,48 +138,46 @@ html, body {
 
 .nav-btn.active {
     color: var(--accent);
-    background: var(--bg-hover);
+    border-bottom: 2px solid var(--accent);
 }
 
-.nav-btn.active::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 15px;
-    height: 20px;
-    width: 3px;
-    background: var(--accent);
-    border-radius: 0 4px 4px 0;
-}
-
-.nav-footer {
-    width: 100%;
+.window-controls {
     display: flex;
-    justify-content: center;
+    height: 100%;
+    -webkit-app-region: no-drag;
 }
 
 .control-btn {
     background: transparent;
     border: none;
     color: var(--text-secondary);
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
+    width: 46px;
+    height: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
-    transition: var(--transition);
+    transition: background 0.1s;
 }
 
 .control-btn:hover {
-    background: rgba(255, 59, 48, 0.15);
-    color: #ff3b30;
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.control-btn.active {
+    background: rgba(46, 204, 113, 0.2);
+    color: #2ecc71;
+}
+
+#close-btn:hover {
+    background: #e81123;
+    color: white;
 }
 
 .control-btn svg {
-    width: 20px;
-    height: 20px;
+    width: 12px;
+    height: 12px;
 }
 
 /* Main Content Area */
@@ -963,7 +951,7 @@ body.wallpaper-mode #wallpaper-carousel {
 }
 
 /* --- Wallpaper Mode Desktop Layout Overrides --- */
-body.wallpaper-mode .nav-bar {
+body.wallpaper-mode .title-bar {
     display: none !important;
 }
 
@@ -974,6 +962,14 @@ body.wallpaper-mode .content-area {
 /* --- News Carousel for Desktop Wallpaper Mode --- */
 #wallpaper-carousel {
     display: none;
+}
+
+body.wallpaper-mode .deskbuddy-container {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: none !important;
+    box-shadow: none !important;
 }
 
 body.wallpaper-mode #wallpaper-carousel {
