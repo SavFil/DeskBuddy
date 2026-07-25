@@ -1,3 +1,88 @@
+// Logging & Diagnostics Subsystem
+const DeskLogger = {
+    logs: [],
+    maxLogs: 200,
+    
+    init() {
+        this.loadLogs();
+        this.setupGlobalHandlers();
+        this.info('DeskLogger initialized in DeskBuddy application.');
+    },
+
+    loadLogs() {
+        try {
+            const saved = localStorage.getItem('deskbuddy_logs');
+            if (saved) {
+                this.logs = JSON.parse(saved);
+            }
+        } catch (e) {
+            this.logs = [];
+        }
+    },
+
+    saveLogs() {
+        try {
+            localStorage.setItem('deskbuddy_logs', JSON.stringify(this.logs.slice(-this.maxLogs)));
+        } catch (e) {}
+    },
+
+    log(level, message, details = null) {
+        const time = new Date().toISOString().replace('T', ' ').substring(0, 19);
+        const logObj = { time, level, message, details };
+        
+        if (level === 'ERROR') console.error(`[${time}]`, message, details || '');
+        else if (level === 'WARN') console.warn(`[${time}]`, message, details || '');
+        else console.log(`[${time}]`, message, details || '');
+
+        this.logs.push(logObj);
+        if (this.logs.length > this.maxLogs) {
+            this.logs.shift();
+        }
+        this.saveLogs();
+
+        const detailString = details ? ` - Details: ${typeof details === 'object' ? JSON.stringify(details) : details}` : '';
+        const logLine = `[${level}] ${message}${detailString}`;
+
+        try {
+            if (window.chrome && window.chrome.webview) {
+                window.chrome.webview.postMessage(logLine);
+            }
+        } catch (e) {}
+
+        if (typeof renderLogsInUI === 'function') {
+            renderLogsInUI();
+        }
+    },
+
+    info(msg, details = null) { this.log('INFO', msg, details); },
+    warn(msg, details = null) { this.log('WARN', msg, details); },
+    error(msg, details = null) { this.log('ERROR', msg, details); },
+    debug(msg, details = null) { this.log('DEBUG', msg, details); },
+
+    clear() {
+        this.logs = [];
+        localStorage.removeItem('deskbuddy_logs');
+        if (typeof renderLogsInUI === 'function') {
+            renderLogsInUI();
+        }
+    },
+
+    setupGlobalHandlers() {
+        window.onerror = (msg, url, lineNo, columnNo, error) => {
+            const detail = `${msg} at ${url}:${lineNo}:${columnNo}` + (error && error.stack ? `\nStack: ${error.stack}` : '');
+            this.error('Uncaught Runtime Error', detail);
+            return false;
+        };
+
+        window.onunhandledrejection = (event) => {
+            const reason = event.reason ? (event.reason.stack || event.reason.toString()) : 'Unknown Rejection';
+            this.error('Unhandled Promise Rejection', reason);
+        };
+    }
+};
+
+DeskLogger.init();
+
 // Default configuration settings
 const DEFAULT_FEEDS = [
     { name: 'TechCrunch', url: 'https://techcrunch.com/feed/' },
@@ -27,25 +112,22 @@ let state = {
 
 // Initialize Application
 document.addEventListener('DOMContentLoaded', () => {
-    loadSettings();
-    initTheme();
+    DeskLogger.info('DOM Content Loaded. Initializing app...');
     initClock();
     initTabs();
     initWeather();
     initLinks();
     initNotes();
-    initSettingsTab();
-    fetchNews();
+    loadSettings();
 
-    // Close button event for Edge App Mode
+    // Close button event for Edge App Mode: switch back to desktop wallpaper mode
     document.getElementById('close-btn').addEventListener('click', () => {
-        window.close();
-    });
-
-    // Close settings modal event
-    document.getElementById('close-settings-btn').addEventListener('click', () => {
-        const feedBtn = document.querySelector('.nav-btn[data-target="feed-tab"]');
-        if (feedBtn) feedBtn.click();
+        DeskLogger.info('Close button clicked. Exiting app.');
+        try {
+            if (window.chrome && window.chrome.webview) {
+                window.chrome.webview.postMessage('EXIT_APP');
+            }
+        } catch (e) {}
     });
 
     // Refresh feed button
@@ -93,6 +175,24 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 });
 
+// Mode switching
+window.currentMode = 'wallpaper';
+window.applyMode = function(mode) {
+    window.currentMode = mode;
+    if (mode === 'wallpaper') {
+        document.body.classList.add('wallpaper-mode');
+        // Restart animation if needed when becoming visible
+        const progressFill = document.getElementById('carousel-global-progress');
+        if (progressFill && progressFill.classList.contains('animating')) {
+            progressFill.classList.remove('animating');
+            progressFill.offsetWidth; // Force reflow
+            progressFill.classList.add('animating');
+        }
+    } else {
+        document.body.classList.remove('wallpaper-mode');
+    }
+};
+
 // --- Tab Navigation ---
 function initTabs() {
     const navButtons = document.querySelectorAll('.nav-btn');
@@ -102,14 +202,24 @@ function initTabs() {
         btn.addEventListener('click', () => {
             const target = btn.getAttribute('data-target');
 
-            navButtons.forEach(b => b.classList.remove('active'));
-            tabs.forEach(t => t.classList.remove('active'));
-
-            btn.classList.add('active');
-            const targetTab = document.getElementById(target);
-            if (targetTab) {
-                targetTab.classList.add('active');
+            if (target === 'settings-tab') {
+                const settingsTab = document.getElementById('settings-tab');
+                if (settingsTab) settingsTab.classList.add('active');
+                return;
             }
+
+            const settingsTab = document.getElementById('settings-tab');
+            if (settingsTab) settingsTab.classList.remove('active');
+
+            navButtons.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            tabs.forEach(t => {
+                if (t.id !== 'settings-tab') {
+                    if (t.id === target) t.classList.add('active');
+                    else t.classList.remove('active');
+                }
+            });
         });
     });
 }
@@ -148,15 +258,17 @@ function initWeather() {
 
 async function fetchIPLocation() {
     try {
+        DeskLogger.info('Fetching location via IP...');
         const res = await fetch('https://ipapi.co/json/');
         const data = await res.json();
         if (data.latitude && data.longitude) {
             state.weatherCoords.lat = data.latitude;
             state.weatherCoords.lon = data.longitude;
             state.weatherCoords.city = data.city || 'My City';
+            DeskLogger.info(`IP Geolocation successful: ${state.weatherCoords.city} (${state.weatherCoords.lat}, ${state.weatherCoords.lon})`);
         }
     } catch (e) {
-        console.warn('IP geolocation failed, using default Athens coords');
+        DeskLogger.warn('IP geolocation failed, using default Athens coordinates.', e.message);
     }
 }
 
@@ -168,6 +280,7 @@ async function getWeatherData() {
     const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current_weather=true&hourly=relativehumidity_2m,windspeed_10m`;
 
     try {
+        DeskLogger.info(`Fetching weather forecast for ${city}...`);
         const res = await fetch(weatherUrl);
         const data = await res.json();
         
@@ -192,9 +305,18 @@ async function getWeatherData() {
                 const humidity = data.hourly.relativehumidity_2m[0];
                 document.getElementById('weather-humidity').textContent = `${humidity}%`;
             }
+            // Update DeskLogger
+            DeskLogger.info(`Weather updated: ${temp}°C, ${desc}`);
+            try {
+                if (window.chrome && window.chrome.webview) {
+                    window.chrome.webview.postMessage(`WEATHER_UPDATE:${city}: ${temp}°C`);
+                }
+            } catch (e) {}
+        } else {
+            DeskLogger.warn('Weather API returned empty current_weather field.', data);
         }
     } catch (e) {
-        console.error('Weather fetch error:', e);
+        DeskLogger.error('Weather fetch error:', e.message);
         document.getElementById('mini-weather').querySelector('.desc').textContent = 'Offline';
     }
 }
@@ -276,73 +398,120 @@ function initNotes() {
     });
 }
 
+// Default fallback news articles in case RSS APIs fail or hit CORS limits
+const FALLBACK_ARTICLES = [
+    {
+        title: "Welcome to DeskBuddy News Feed",
+        desc: "Your custom sidebar is now running cleanly. Add custom RSS feeds in Settings to personalize your news stream.",
+        link: "https://github.com",
+        pubDate: new Date(),
+        sourceName: "DeskBuddy",
+        image: "https://images.unsplash.com/photo-1504711434969-e33886168f5c?auto=format&fit=crop&w=800&q=80"
+    },
+    {
+        title: "Tech Trends & Daily Focus Tips",
+        desc: "Stay productive throughout the day with DeskBuddy's quick tools, weather updates, and notes scratchpad.",
+        link: "https://news.ycombinator.com",
+        pubDate: new Date(Date.now() - 3600000),
+        sourceName: "Tech News",
+        image: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80"
+    }
+];
+
 // --- RSS Feed Fetching & Parsing ---
 async function fetchNews(forceRefresh = false) {
     const container = document.getElementById('news-feed-container');
-    const refreshIcon = document.getElementById('refresh-feed-btn').querySelector('svg');
+    const refreshBtn = document.getElementById('refresh-feed-btn');
+    const refreshIcon = refreshBtn ? refreshBtn.querySelector('svg') : null;
     
-    refreshIcon.classList.add('spinning');
+    if (refreshIcon) refreshIcon.classList.add('spinning');
+    DeskLogger.info(`Starting news feed fetch (forceRefresh=${forceRefresh}, feedsCount=${state.feeds.length})...`);
 
     // Use cached feeds if available and we aren't force-refreshing
-    if (!forceRefresh && state.newsCache.length > 0) {
+    if (!forceRefresh && state.newsCache && state.newsCache.length > 0) {
+        DeskLogger.info('Using cached news articles.', { count: state.newsCache.length });
         renderNews();
+        renderFeedChips();
         initCarousel();
-        refreshIcon.classList.remove('spinning');
+        if (refreshIcon) refreshIcon.classList.remove('spinning');
         return;
     }
 
-    container.innerHTML = `
-        <div class="loading-state">
-            <div class="spinner"></div>
-            <p>Loading fresh articles...</p>
-        </div>
-    `;
+    if (container) {
+        container.innerHTML = `
+            <div class="loading-state">
+                <div class="spinner"></div>
+                <p>Loading fresh articles...</p>
+            </div>
+        `;
+    }
 
     let allArticles = [];
 
-    // Fetch RSS feeds using rss2json public API
-    const fetchPromises = state.feeds.map(async (feed) => {
-        try {
-            const encodedUrl = encodeURIComponent(feed.url);
-            const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodedUrl}`);
-            const data = await res.json();
-            
-            if (data.status === 'ok' && data.items) {
-                return data.items.map(item => {
-                    let fullText = stripHtml(item.content || item.description || '');
-                    if (fullText.length > 500) {
-                        const lastSpace = fullText.lastIndexOf(' ', 500);
-                        fullText = fullText.substring(0, lastSpace > 0 ? lastSpace : 500) + '...';
-                    }
-                    return {
-                        title: item.title,
-                        desc: fullText,
-                        link: item.link,
-                        pubDate: new Date(item.pubDate || Date.now()),
-                        sourceName: feed.name,
-                        image: item.thumbnail || item.enclosure?.link || extractImageFromHtml(item.description) || ''
-                    };
-                });
+    try {
+        const fetchPromises = state.feeds.map(async (feed) => {
+            try {
+                DeskLogger.info(`Fetching RSS feed for source '${feed.name}'...`);
+                const encodedUrl = encodeURIComponent(feed.url);
+                const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodedUrl}`);
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                const data = await res.json();
+                
+                if (data.status === 'ok' && Array.isArray(data.items)) {
+                    DeskLogger.info(`Successfully fetched ${data.items.length} articles from '${feed.name}'.`);
+                    return data.items.map(item => {
+                        let fullText = stripHtml(item.content || item.description || '');
+                        if (fullText.length > 500) {
+                            const lastSpace = fullText.lastIndexOf(' ', 500);
+                            fullText = fullText.substring(0, lastSpace > 0 ? lastSpace : 500) + '...';
+                        }
+                        const rawDate = item.pubDate ? new Date(item.pubDate) : new Date();
+                        const validDate = isNaN(rawDate.getTime()) ? new Date() : rawDate;
+                        
+                        return {
+                            title: item.title || 'Untitled Article',
+                            desc: fullText || 'No description available.',
+                            link: item.link || '#',
+                            pubDate: validDate,
+                            sourceName: feed.name || 'News',
+                            image: item.thumbnail || item.enclosure?.link || extractImageFromHtml(item.description) || ''
+                        };
+                    });
+                } else {
+                    DeskLogger.warn(`RSS feed '${feed.name}' returned status: ${data.status || 'unknown'}`, data.message || '');
+                }
+            } catch (e) {
+                DeskLogger.error(`Error fetching RSS feed '${feed.name}' (${feed.url}):`, e.message);
             }
-        } catch (e) {
-            console.error(`Error fetching feed ${feed.name}:`, e);
-        }
-        return [];
-    });
+            return [];
+        });
 
-    const results = await Promise.all(fetchPromises);
-    results.forEach(articles => {
-        allArticles = allArticles.concat(articles);
-    });
+        const results = await Promise.all(fetchPromises);
+        results.forEach(articles => {
+            if (Array.isArray(articles)) {
+                allArticles = allArticles.concat(articles);
+            }
+        });
 
-    // Sort by publication date descending
-    allArticles.sort((a, b) => b.pubDate - a.pubDate);
+        // Filter out any invalid items
+        allArticles = allArticles.filter(item => item && item.pubDate);
+        allArticles.sort((a, b) => b.pubDate.getTime() - a.pubDate.getTime());
+    } catch (err) {
+        DeskLogger.error("Failed to process news feeds:", err.message);
+    }
+
+    // Fallback if no articles retrieved
+    if (allArticles.length === 0) {
+        DeskLogger.warn("No articles returned from live feeds; loading fallbacks.");
+        allArticles = [...FALLBACK_ARTICLES];
+    }
 
     state.newsCache = allArticles;
+    DeskLogger.info(`News fetch completed. Total articles loaded: ${allArticles.length}`);
     renderNews();
     renderFeedChips();
     initCarousel();
-    refreshIcon.classList.remove('spinning');
+    if (refreshIcon) refreshIcon.classList.remove('spinning');
 }
 
 function renderNews() {
@@ -495,6 +664,82 @@ function initSettingsTab() {
 
     renderFeedSettings();
     renderLinksSettings();
+
+    // Log console control buttons
+    const refreshLogsBtn = document.getElementById('refresh-logs-btn');
+    if (refreshLogsBtn) {
+        refreshLogsBtn.addEventListener('click', () => {
+            renderLogsInUI();
+        });
+    }
+
+    const clearLogsBtn = document.getElementById('clear-logs-btn');
+    if (clearLogsBtn) {
+        clearLogsBtn.addEventListener('click', () => {
+            if (confirm('Clear local log buffer?')) {
+                DeskLogger.clear();
+            }
+        });
+    }
+
+    // Windows Startup Toggle
+    const startupToggle = document.getElementById('startup-toggle');
+    if (startupToggle) {
+        startupToggle.addEventListener('change', (e) => {
+            const enabled = e.target.checked;
+            try {
+                if (window.chrome && window.chrome.webview) {
+                    window.chrome.webview.postMessage('SET_STARTUP:' + enabled);
+                    DeskLogger.info(`Requested Windows startup status: ${enabled}`);
+                }
+            } catch (err) {
+                DeskLogger.error('Failed to post SET_STARTUP message', err.message);
+            }
+        });
+    }
+
+    // RSS Auto-detect
+    const detectBtn = document.getElementById('detect-feed-btn');
+    const detectInput = document.getElementById('feed-detect-input');
+    const detectStatus = document.getElementById('detect-status');
+    const detectResultsList = document.getElementById('detect-results-list');
+
+    if (detectBtn && detectInput) {
+        detectBtn.addEventListener('click', () => {
+            const rawUrl = detectInput.value.trim();
+            if (!rawUrl) {
+                alert('Please enter a website URL first.');
+                return;
+            }
+            
+            detectStatus.style.display = 'block';
+            detectStatus.innerHTML = '<span style="color: var(--accent);">Scanning website for feeds...</span>';
+            detectResultsList.style.display = 'none';
+            detectResultsList.innerHTML = '';
+            detectBtn.disabled = true;
+
+            try {
+                if (window.chrome && window.chrome.webview) {
+                    window.chrome.webview.postMessage('DETECT_RSS_FEED:' + rawUrl);
+                    DeskLogger.info(`Requested RSS feed auto-detection for: ${rawUrl}`);
+                } else {
+                    // Fallback mock check if outside WebView2
+                    setTimeout(() => {
+                        window.onRssFeedDetected([
+                            { name: 'Mock Feed 1', url: 'https://example.com/rss' },
+                            { name: 'Mock Feed 2', url: 'https://example.com/feed' }
+                        ]);
+                    }, 1500);
+                }
+            } catch (err) {
+                detectBtn.disabled = false;
+                detectStatus.innerHTML = '<span style="color: #ff3b30;">Scan failed: WebView2 error.</span>';
+                DeskLogger.error('Failed to post DETECT_RSS_FEED message', err.message);
+            }
+        });
+    }
+
+    renderLogsInUI();
 }
 
 function renderFeedSettings() {
@@ -551,16 +796,37 @@ function applyTheme(themeName) {
 }
 
 // --- Helper Functions ---
+window.receiveSettings = function(parsed) {
+    if (parsed) {
+        state = { ...state, ...parsed };
+    } else {
+        // First boot or no file found. Save defaults to create the file.
+        saveSettingsToStorage();
+    }
+    initTheme();
+    initSettingsTab();
+    fetchNews();
+};
+
 function loadSettings() {
+    try {
+        if (window.chrome && window.chrome.webview) {
+            window.chrome.webview.postMessage('LOAD_SETTINGS');
+            return;
+        }
+    } catch (e) {}
+
+    // Fallback if not running in WebView2
     const saved = localStorage.getItem('deskbuddy_settings');
+    let parsed = null;
     if (saved) {
         try {
-            const parsed = JSON.parse(saved);
-            state = { ...state, ...parsed };
+            parsed = JSON.parse(saved);
         } catch (e) {
             console.error('Failed to parse saved settings:', e);
         }
     }
+    window.receiveSettings(parsed);
 }
 
 function saveSettingsToStorage() {
@@ -570,7 +836,14 @@ function saveSettingsToStorage() {
         feeds: state.feeds,
         links: state.links
     };
-    localStorage.setItem('deskbuddy_settings', JSON.stringify(toSave));
+    const jsonStr = JSON.stringify(toSave);
+    try {
+        if (window.chrome && window.chrome.webview) {
+            window.chrome.webview.postMessage('SAVE_SETTINGS:' + jsonStr);
+        } else {
+            localStorage.setItem('deskbuddy_settings', jsonStr);
+        }
+    } catch (e) {}
 }
 
 function stripHtml(html) {
@@ -590,62 +863,135 @@ function extractImageFromHtml(html) {
 
 function getTimeAgo(date) {
     const seconds = Math.floor((new Date() - date) / 1000);
-    let interval = Math.floor(seconds / 31536000);
+    if (isNaN(seconds) || seconds < 0) return 'Just now';
 
+    let interval = Math.floor(seconds / 31536000);
     if (interval >= 1) return interval === 1 ? '1 year ago' : `${interval} years ago`;
+    
     interval = Math.floor(seconds / 2592000);
     if (interval >= 1) return interval === 1 ? '1 month ago' : `${interval} months ago`;
+    
     interval = Math.floor(seconds / 604800);
     if (interval >= 1) return interval === 1 ? '1 week ago' : `${interval} weeks ago`;
-    interval = Math.floor(seconds / 86400);
-    if (interval >= 1) return interval === 1 ? '1 hour ago' : `${interval} hours ago`; // Wait, 86400 seconds is 1 day! Let's check calculation.
     
-    // Correct calculation:
     const days = Math.floor(seconds / 86400);
     if (days >= 1) return days === 1 ? '1 day ago' : `${days} days ago`;
+    
     const hours = Math.floor(seconds / 3600);
     if (hours >= 1) return hours === 1 ? '1 hour ago' : `${hours} hours ago`;
+    
     const minutes = Math.floor(seconds / 60);
     if (minutes >= 1) return minutes === 1 ? '1 minute ago' : `${minutes} minutes ago`;
     
     return 'Just now';
 }
 
-// --- Wallpaper / Interactive Mode State Bridge ---
-window.applyMode = function(mode) {
-    if (mode === 'wallpaper') {
-        if (!document.body.classList.contains('wallpaper-mode')) {
-            document.body.classList.add('wallpaper-mode');
+function renderLogsInUI() {
+    const container = document.getElementById('logs-console');
+    if (!container) return;
+
+    if (!DeskLogger.logs || DeskLogger.logs.length === 0) {
+        container.innerHTML = '<div style="color: var(--text-secondary); padding: 12px; text-align: center; font-size: 13px;">No logs recorded yet.</div>';
+        return;
+    }
+
+    container.innerHTML = '';
+    // Display newest logs first
+    DeskLogger.logs.slice().reverse().forEach(log => {
+        const item = document.createElement('div');
+        item.className = `log-entry log-${log.level.toLowerCase()}`;
+        
+        let detailHtml = '';
+        if (log.details) {
+            const detailStr = typeof log.details === 'object' ? JSON.stringify(log.details, null, 2) : log.details;
+            detailHtml = `<pre class="log-detail">${detailStr}</pre>`;
         }
-    } else {
-        if (document.body.classList.contains('wallpaper-mode')) {
-            document.body.classList.remove('wallpaper-mode');
-        }
+
+        item.innerHTML = `
+            <div class="log-header">
+                <span class="log-time">[${log.time}]</span>
+                <span class="log-badge badge-${log.level.toLowerCase()}">${log.level}</span>
+                <span class="log-msg">${log.message}</span>
+            </div>
+            ${detailHtml}
+        `;
+        container.appendChild(item);
+    });
+}
+
+
+
+// Callback from C# backend with the system startup status
+window.setStartupStatus = function(enabled) {
+    const startupToggle = document.getElementById('startup-toggle');
+    if (startupToggle) {
+        startupToggle.checked = enabled;
+        DeskLogger.info(`Synchronized startup toggle state to: ${enabled}`);
     }
 };
 
-function pollMode() {
-    const oldScript = document.getElementById('mode-sync-script');
-    if (oldScript) {
-        oldScript.remove();
+// Callback from C# backend with the auto-detected feeds
+window.onRssFeedDetected = function(results) {
+    const detectBtn = document.getElementById('detect-feed-btn');
+    const detectStatus = document.getElementById('detect-status');
+    const detectResultsList = document.getElementById('detect-results-list');
+    const detectInput = document.getElementById('feed-detect-input');
+
+    if (detectBtn) detectBtn.disabled = false;
+
+    if (!results || results.length === 0) {
+        if (detectStatus) {
+            detectStatus.innerHTML = '<span style="color: #ff3b30;">No RSS feeds found on this page.</span>';
+        }
+        return;
     }
-    const newScript = document.createElement('script');
-    newScript.id = 'mode-sync-script';
-    // Use cache-busting timestamp
-    newScript.src = 'mode.js?t=' + Date.now();
-    newScript.onerror = function() {
-        // If mode.js doesn't exist yet, default to interactive mode
-        window.applyMode('interactive');
-    };
-    document.body.appendChild(newScript);
+
+    if (detectStatus) {
+        detectStatus.innerHTML = `<span style="color: #34c759;">Found ${results.length} feed(s):</span>`;
+    }
+
+    if (detectResultsList) {
+        detectResultsList.innerHTML = '';
+        detectResultsList.style.display = 'block';
+
+        results.forEach(feed => {
+            const item = document.createElement('li');
+            item.className = 'settings-list-item';
+            item.innerHTML = `
+                <span title="${feed.url}"><strong>${feed.name}</strong></span>
+                <button class="primary-btn" style="padding: 4px 8px; font-size: 11px; font-weight: 500;">Add</button>
+            `;
+
+            item.querySelector('button').addEventListener('click', () => {
+                state.feeds.push({ name: feed.name, url: feed.url });
+                saveSettingsToStorage();
+                renderFeedSettings();
+                fetchNews(true);
+                
+                detectStatus.innerHTML = `<span style="color: #34c759;">Added "${feed.name}" feed successfully!</span>`;
+                detectResultsList.style.display = 'none';
+                if (detectInput) detectInput.value = '';
+            });
+
+            detectResultsList.appendChild(item);
+        });
+    }
+};
+
+// Native WebView2 IPC Event Listener
+if (window.chrome && window.chrome.webview) {
+    window.chrome.webview.addEventListener('message', (event) => {
+        if (event.data && typeof event.data === 'string') {
+            if (event.data.startsWith('mode:')) {
+                const targetMode = event.data.split(':')[1];
+                window.applyMode(targetMode);
+                DeskLogger.info(`Native WebView2 IPC mode switch: ${targetMode}`);
+            }
+        }
+    });
 }
 
-// Start polling for mode updates every 1000ms
-setInterval(pollMode, 1000);
-// Run initial check on load
-document.addEventListener('DOMContentLoaded', () => {
-    pollMode();
-});
+
 
 // --- News Carousel for Wallpaper Mode ---
 let carouselInterval = null;
@@ -654,7 +1000,6 @@ const CAROUSEL_DURATION = 15000; // 15 seconds
 
 function initCarousel() {
     if (!state.newsCache || state.newsCache.length === 0) {
-        setTimeout(initCarousel, 1000);
         return;
     }
 

@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 </head>
-<body>
+<body class="wallpaper-mode">
     <div class="deskbuddy-container">
         <!-- Navigation Menu -->
         <nav class="nav-bar">
@@ -57,7 +57,7 @@
 
             <div class="nav-footer">
                 <!-- Minimize/Exit Button for Edge App -->
-                <button class="control-btn" id="close-btn" title="Close DeskBuddy">
+                <button class="control-btn" id="close-btn" title="Desktop Wallpaper Mode (Minimize)">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <line x1="18" y1="6" x2="6" y2="18"></line>
                         <line x1="6" y1="6" x2="18" y2="18"></line>
@@ -171,24 +171,28 @@
 
             <!-- TAB 4: Settings -->
             <section id="settings-tab" class="tab-content">
-                <div class="settings-tab-header">
+                <div class="section-header">
                     <h2>Settings</h2>
-                    <button class="icon-btn" id="close-settings-btn" title="Close Settings">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <line x1="18" y1="6" x2="6" y2="18"></line>
-                            <line x1="6" y1="6" x2="18" y2="18"></line>
-                        </svg>
-                    </button>
                 </div>
                 
                 <!-- RSS Feed Sources Settings -->
                 <div class="settings-group">
                     <h3>Manage RSS News Feeds</h3>
                     <div class="settings-input-row">
-                        <input type="text" id="feed-name-input" placeholder="Source Name (e.g. BBC News)">
+                        <input type="text" id="feed-name-input" placeholder="Source Name (e.g. TechCrunch)">
                         <input type="url" id="feed-url-input" placeholder="RSS Feed URL">
                         <button class="primary-btn" id="save-feed-btn">Add Feed</button>
                     </div>
+                    
+                    <div class="settings-input-row search-feed-row" style="margin-top: 15px; border-top: 1px dashed var(--border); padding-top: 15px; gap: 8px;">
+                        <input type="url" id="feed-detect-input" placeholder="Auto-detect RSS from website (e.g. techcrunch.com)">
+                        <button class="secondary-btn" id="detect-feed-btn" style="flex-shrink: 0; min-width: 100px; padding: 10px 14px;">Detect Feed</button>
+                    </div>
+                    <div id="detect-status" class="detect-status" style="display: none; font-size: 12px; margin: 8px 4px; color: var(--text-secondary);"></div>
+                    <ul class="settings-list detect-results-list" id="detect-results-list" style="display: none; max-height: 120px; border-top: none; margin-top: 0; margin-bottom: 10px;">
+                        <!-- Discovered feeds injected here -->
+                    </ul>
+
                     <ul class="settings-list" id="feeds-settings-list">
                         <!-- Feed list injected here -->
                     </ul>
@@ -211,6 +215,15 @@
                 <div class="settings-group">
                     <h3>Display Customizations</h3>
                     <div class="settings-row">
+                        <label for="startup-toggle" class="startup-label" style="display: flex; width: 100%; justify-content: space-between; align-items: center; cursor: pointer;">
+                            <span>Start with Windows</span>
+                            <div class="switch">
+                                <input type="checkbox" id="startup-toggle">
+                                <span class="slider"></span>
+                            </div>
+                        </label>
+                    </div>
+                    <div class="settings-row">
                         <label for="theme-select">Color Theme</label>
                         <select id="theme-select" class="form-select">
                             <option value="glass-dark">Glassmorphic Dark</option>
@@ -228,6 +241,20 @@
                             <option value="0">Manual Only</option>
                         </select>
                     </div>
+                </div>
+                <!-- System & Diagnostic Logs -->
+                <div class="settings-group">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                        <h3>System & Error Logs</h3>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="secondary-btn" id="refresh-logs-btn" style="padding: 4px 10px; font-size: 12px;">Refresh</button>
+                            <button class="danger-btn" id="clear-logs-btn" style="padding: 4px 10px; font-size: 12px;">Clear Logs</button>
+                        </div>
+                    </div>
+                    <p style="font-size: 12px; color: var(--text-secondary); margin-bottom: 8px;">
+                        All system operations and errors are logged directly to <code>agent_debug.log</code> in the DeskBuddy workspace directory.
+                    </p>
+                    <div id="logs-console" class="logs-console"></div>
                 </div>
 
                 <div class="settings-footer">
