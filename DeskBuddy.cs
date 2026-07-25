@@ -572,6 +572,7 @@ namespace DeskBuddyHost {
             Task.Run(() => {
                 string jsonResult = "[]";
                 try {
+                    ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls;
                     string normalizedUrl = targetUrl.Trim();
                     if (!normalizedUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
                         !normalizedUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) {
@@ -580,30 +581,33 @@ namespace DeskBuddyHost {
 
                     Log("Detecting RSS feeds for: " + normalizedUrl);
 
+                    var uniqueFeeds = new Dictionary<string, DetectedFeed>(StringComparer.OrdinalIgnoreCase);
+
                     string finalUrl;
                     string html = GetPageHtml(normalizedUrl, out finalUrl);
                     if (!string.IsNullOrEmpty(html)) {
-                        var feeds = ParseFeedsFromHtml(html, finalUrl);
-                        
-                        if (feeds.Count == 0) {
-                            Log("No links in HTML alternate header; trying common fallbacks.");
-                            string[] fallbacks = { "/feed", "/rss", "/rss.xml", "/feed.xml", "/atom.xml" };
-                            foreach (var path in fallbacks) {
-                                try {
-                                    string testUrl = new Uri(new Uri(finalUrl), path).AbsoluteUri;
-                                    if (IsValidFeed(testUrl)) {
-                                        Log("Found valid fallback feed: " + testUrl);
-                                        feeds.Add(new DetectedFeed { Title = path.Substring(1).ToUpper() + " Feed", Url = testUrl });
-                                    }
-                                } catch {}
-                            }
+                        var parsed = ParseFeedsFromHtml(html, finalUrl);
+                        foreach (var f in parsed) {
+                            if (!uniqueFeeds.ContainsKey(f.Url)) uniqueFeeds[f.Url] = f;
+                        }
+
+                        // Fallback to Feedly API if local HTML scrape yields too few feeds
+                        if (uniqueFeeds.Count < 3) {
+                            try {
+                                var uri = new Uri(finalUrl);
+                                string host = uri.Host;
+                                if (host.StartsWith("www.", StringComparison.OrdinalIgnoreCase)) host = host.Substring(4);
+                                SearchFeedlyApi(host, uniqueFeeds);
+                            } catch {}
                         }
 
                         var sb = new StringBuilder();
                         sb.Append("[");
-                        for (int i = 0; i < feeds.Count; i++) {
-                            sb.AppendFormat("{{\"name\":\"{0}\",\"url\":\"{1}\"}}", EscapeJson(feeds[i].Title), EscapeJson(feeds[i].Url));
-                            if (i < feeds.Count - 1) sb.Append(",");
+                        int count = 0;
+                        foreach (var feed in uniqueFeeds.Values) {
+                            sb.AppendFormat("{{\"name\":\"{0}\",\"url\":\"{1}\"}}", EscapeJson(feed.Title), EscapeJson(feed.Url));
+                            if (count < uniqueFeeds.Count - 1) sb.Append(",");
+                            count++;
                         }
                         sb.Append("]");
                         jsonResult = sb.ToString();
@@ -621,6 +625,50 @@ namespace DeskBuddyHost {
                     });
                 }
             });
+        }
+
+        private static void SearchFeedlyApi(string domain, Dictionary<string, DetectedFeed> uniqueFeeds) {
+            try {
+                // Extract base keyword for broader Feedly search (e.g. edition.cnn.com -> cnn)
+                string keyword = domain;
+                var match = Regex.Match(domain, @"([a-z0-9\-]+)\.[a-z]{2,4}(\.[a-z]{2})?$", RegexOptions.IgnoreCase);
+                if (match.Success) {
+                    keyword = match.Groups[1].Value;
+                }
+
+                Log("Querying Feedly API for keyword: " + keyword + " (Filter: " + domain + ")");
+                string feedlyUrl = "https://cloud.feedly.com/v3/search/feeds?query=" + Uri.EscapeDataString(keyword) + "&count=30";
+                var request = (HttpWebRequest)WebRequest.Create(feedlyUrl);
+                request.Method = "GET";
+                request.UserAgent = "Mozilla/5.0";
+                request.Timeout = 10000;
+                using (var response = (HttpWebResponse)request.GetResponse()) {
+                    if (response.StatusCode == HttpStatusCode.OK) {
+                        using (var reader = new StreamReader(response.GetResponseStream(), Encoding.UTF8)) {
+                            string json = reader.ReadToEnd();
+                            var objects = Regex.Matches(json, @"{[^{}]*""feedId""[^{}]*}");
+                            foreach (Match obj in objects) {
+                                string objJson = obj.Value;
+                                var urlMatch = Regex.Match(objJson, @"""feedId""\s*:\s*""feed/([^""]+)""");
+                                var titleMatch = Regex.Match(objJson, @"""title""\s*:\s*""([^""]+)""");
+                                if (urlMatch.Success && titleMatch.Success) {
+                                    string fUrl = urlMatch.Groups[1].Value;
+                                    string title = Regex.Unescape(titleMatch.Groups[1].Value); // Decode JSON escapes
+                                    // Ensure the feed actually belongs to the original domain
+                                    if (fUrl.IndexOf(domain, StringComparison.OrdinalIgnoreCase) >= 0 || domain.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0 && fUrl.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0) {
+                                        if (!uniqueFeeds.ContainsKey(fUrl)) {
+                                            uniqueFeeds[fUrl] = new DetectedFeed { Title = title, Url = fUrl };
+                                            Log("Feedly discovered: " + title + " -> " + fUrl);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ex) {
+                Log("SearchFeedlyApi error: " + ex.Message);
+            }
         }
 
         private class DetectedFeed {
@@ -649,7 +697,10 @@ namespace DeskBuddyHost {
 
         private static List<DetectedFeed> ParseFeedsFromHtml(string html, string baseUrl) {
             var list = new List<DetectedFeed>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            
             try {
+                // 1. Standard auto-discovery
                 var matches = Regex.Matches(html, @"<link\s+[^>]*>", RegexOptions.IgnoreCase);
                 foreach (Match m in matches) {
                     string tag = m.Value;
@@ -662,13 +713,41 @@ namespace DeskBuddyHost {
                                 string title = GetAttributeValue(tag, "title") ?? "Discovered Feed";
                                 try {
                                     string absUrl = new Uri(new Uri(baseUrl), href).AbsoluteUri;
-                                    list.Add(new DetectedFeed { Title = title, Url = absUrl });
-                                    Log("Discovered feed link: " + title + " -> " + absUrl);
+                                    if (seen.Add(absUrl)) {
+                                        list.Add(new DetectedFeed { Title = title, Url = absUrl });
+                                        Log("Discovered alternate feed: " + title + " -> " + absUrl);
+                                    }
                                 } catch {}
                             }
                         }
                     }
                 }
+
+                // 2. Body scraping for <a> tags
+                var anchorMatches = Regex.Matches(html, @"<a\s+[^>]*href=[""']([^""']+)[""'][^>]*>(.*?)</a>", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+                int anchorTests = 0;
+                foreach (Match m in anchorMatches) {
+                    string href = m.Groups[1].Value;
+                    string text = Regex.Replace(m.Groups[2].Value, "<.*?>", "").Trim();
+                    
+                    if (string.IsNullOrEmpty(text)) text = "RSS Link";
+                    
+                    string lowerHref = href.ToLower();
+                    if (lowerHref.Contains("rss") || lowerHref.Contains("feed") || lowerHref.EndsWith(".xml")) {
+                        try {
+                            string absUrl = new Uri(new Uri(baseUrl), href).AbsoluteUri;
+                            if (!seen.Contains(absUrl)) {
+                                // Validate the feed to prevent junk
+                                if (anchorTests++ < 15 && IsValidFeed(absUrl)) {
+                                    seen.Add(absUrl);
+                                    list.Add(new DetectedFeed { Title = text, Url = absUrl });
+                                    Log("Discovered anchor feed: " + text + " -> " + absUrl);
+                                }
+                            }
+                        } catch {}
+                    }
+                }
+
             } catch (Exception ex) {
                 Log("ParseFeedsFromHtml error: " + ex.Message);
             }

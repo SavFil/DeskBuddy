@@ -947,34 +947,58 @@ window.onRssFeedDetected = function(results) {
     }
 
     if (detectStatus) {
-        detectStatus.innerHTML = `<span style="color: #34c759;">Found ${results.length} feed(s):</span>`;
+        detectStatus.innerHTML = `<span style="color: #34c759;">Found ${results.length} feed(s). Select to add:</span>`;
     }
 
     if (detectResultsList) {
         detectResultsList.innerHTML = '';
         detectResultsList.style.display = 'block';
 
-        results.forEach(feed => {
+        results.forEach((feed, idx) => {
             const item = document.createElement('li');
             item.className = 'settings-list-item';
+            item.style.cursor = 'pointer';
             item.innerHTML = `
-                <span title="${feed.url}"><strong>${feed.name}</strong></span>
-                <button class="primary-btn" style="padding: 4px 8px; font-size: 11px; font-weight: 500;">Add</button>
+                <label style="display: flex; align-items: center; width: 100%; cursor: pointer;">
+                    <input type="checkbox" id="feed-chk-${idx}" data-name="${feed.name}" data-url="${feed.url}" style="margin-right: 10px; cursor: pointer;">
+                    <span title="${feed.url}" style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"><strong>${feed.name}</strong></span>
+                </label>
             `;
-
-            item.querySelector('button').addEventListener('click', () => {
-                state.feeds.push({ name: feed.name, url: feed.url });
-                saveSettingsToStorage();
-                renderFeedSettings();
-                fetchNews(true);
-                
-                detectStatus.innerHTML = `<span style="color: #34c759;">Added "${feed.name}" feed successfully!</span>`;
-                detectResultsList.style.display = 'none';
-                if (detectInput) detectInput.value = '';
-            });
-
             detectResultsList.appendChild(item);
         });
+
+        // Add a "Save Selected" button at the bottom
+        const btnContainer = document.createElement('div');
+        btnContainer.style.marginTop = '10px';
+        btnContainer.style.textAlign = 'right';
+        
+        const saveBtn = document.createElement('button');
+        saveBtn.className = 'primary-btn';
+        saveBtn.textContent = 'Add Selected Feeds';
+        saveBtn.addEventListener('click', () => {
+            const checkboxes = detectResultsList.querySelectorAll('input[type="checkbox"]:checked');
+            if (checkboxes.length === 0) {
+                alert('Please select at least one feed.');
+                return;
+            }
+
+            let addedCount = 0;
+            checkboxes.forEach(chk => {
+                state.feeds.push({ name: chk.dataset.name, url: chk.dataset.url });
+                addedCount++;
+            });
+
+            saveSettingsToStorage();
+            renderFeedSettings();
+            fetchNews(true);
+            
+            detectStatus.innerHTML = `<span style="color: #34c759;">Successfully added ${addedCount} feed(s)!</span>`;
+            detectResultsList.style.display = 'none';
+            if (detectInput) detectInput.value = '';
+        });
+
+        btnContainer.appendChild(saveBtn);
+        detectResultsList.appendChild(btnContainer);
     }
 };
 
