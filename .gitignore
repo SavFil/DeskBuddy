@@ -1,3 +1,9 @@
 EdgeProfile/
+WebView2Profile/
 agent_debug.log
+mode.js
 *.lnk
+*.exe
+test.*
+app_bundled.html
+deskbuddy_settings.json

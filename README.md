@@ -1,6 +1,6 @@
 # DeskBuddy
 
-An elegant, glassmorphic desktop widget board for Windows. It runs inside a borderless Microsoft Edge App window and is orchestrated by a PowerShell background controller that utilizes Win32 APIs to attach it directly to the Windows Desktop Wallpaper (WorkerW layer) or display it as a topmost interactive overlay.
+An elegant, glassmorphic desktop widget board for Windows. It is built as a native C# WinForms application hosting a Microsoft WebView2 control, orchestrated by Win32 APIs to attach it directly to the Windows Desktop Wallpaper (WorkerW layer) or display it as a topmost interactive overlay.
 
 ## Features
 
@@ -31,7 +31,7 @@ An elegant, glassmorphic desktop widget board for Windows. It runs inside a bord
 - [`deskbuddy.html`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/deskbuddy.html) - Main layout structure for the DeskBuddy app.
 - [`deskbuddy.css`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/deskbuddy.css) - Advanced CSS styling implementing custom themes, layouts, animations, and glassmorphism.
 - [`deskbuddy.js`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/deskbuddy.js) - App logic handling RSS feed aggregation, local storage settings, weather API integrations, notes saving, and UI state.
-- [`launch.ps1`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/launch.ps1) - The main PowerShell controller script. Pinpoints the DeskBuddy window, strips window borders, manages Win32 parent relationships, and hosts the System Tray notification icon.
+- [`DeskBuddy.cs`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/DeskBuddy.cs) - The native C# Windows Forms application that hosts the WebView2 control and manages Win32 parent relationships and System Tray.
 - [`create_shortcut.ps1`](file:///c:/Users/filip/.gemini/antigravity-ide/scratch/CustomSidebar/create_shortcut.ps1) - Helper script to quickly generate a desktop shortcut to launch DeskBuddy invisibly in the background.
 
 ---
