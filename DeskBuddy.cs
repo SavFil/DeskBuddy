@@ -64,6 +64,15 @@ namespace DeskBuddyHost {
         }
 
         async void InitWebView() {
+            if (isWallpaper) {
+                // IMPORTANT: We MUST reparent the window to the desktop background layer
+                // BEFORE initializing WebView2. WebView2's DirectComposition tree will break
+                // and freeze rendering if the host window is reparented after initialization.
+                Program.SetWallpaperMode(this.Handle);
+                var bounds = Screen.PrimaryScreen.Bounds;
+                Program.SetWindowPos(this.Handle, IntPtr.Zero, 0, 0, bounds.Width, bounds.Height, 0x0040 | 0x0004);
+            }
+
             string appDir = AppDomain.CurrentDomain.BaseDirectory;
             string profileDir = Path.Combine(appDir, isWallpaper ? "WebView2Profile_Wallpaper" : "WebView2Profile");
             var env = await CoreWebView2Environment.CreateAsync(null, profileDir, null);
@@ -111,10 +120,6 @@ namespace DeskBuddyHost {
                 webView.CoreWebView2.ExecuteScriptAsync("window.applyMode(\"" + mode + "\");");
                 if (!isWallpaper) {
                     Program.SendStartupStatusToJs();
-                } else {
-                    Program.SetWallpaperMode(this.Handle);
-                    var bounds = Screen.PrimaryScreen.Bounds;
-                    Program.SetWindowPos(this.Handle, IntPtr.Zero, 0, 0, bounds.Width, bounds.Height, 0x0040 | 0x0004);
                 }
             };
 
